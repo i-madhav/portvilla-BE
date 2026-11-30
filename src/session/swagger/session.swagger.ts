@@ -41,12 +41,14 @@ export const CreateSessionEndpoint = (): MethodDecorator =>
     }),
     ApiResponse({
       status: HttpStatus.NOT_FOUND,
-      description: 'No profile found for the given `profileUsername`.',
+      description:
+        'No servable profile for `profileUsername`: unknown, private, or password-protected ' +
+        '(only public profiles have an agent). All three return the same body.',
     }),
     ApiResponse({
       status: HttpStatus.TOO_MANY_REQUESTS,
       description:
-        'Either the generic per-IP rate limit, or — when the body carries ' +
+        'Either the per-IP rate limit on this route (5 per minute), or — when the body carries ' +
         '`code: "MINUTE_BUDGET_EXHAUSTED"` and `resetsAt` — this profile has used its ' +
         '`MONTHLY_MINUTES_PER_PROFILE` of ENDED conversation for the current UTC month.',
     }),

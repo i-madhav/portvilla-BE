@@ -42,6 +42,7 @@ import {
   type MinuteBudget,
 } from './domain/minute-budget';
 
+import { ProfileVisibility } from '../profile/domain/profile.interface';
 import { PROFILE_REPOSITORY } from '../profile/domain/profile-repository.interface';
 import type { IProfileRepository } from '../profile/domain/profile-repository.interface';
 
@@ -291,10 +292,15 @@ export class SessionService {
   ): Promise<SessionResponseDto> {
     const profile =
       await this.profileRepository.findByUsername(profileUsername);
-    if (!profile) {
-      throw new NotFoundException(
-        `No profile found for username "${profileUsername}".`,
+    // The agent-context rule (AgentService.getContext): only a PUBLIC profile has
+    // an agent. Private and protected profiles get the same 404 as an unknown
+    // username, so the response reveals neither, and no LiveKit room is minted
+    // for an agent that would only find a 404 behind it.
+    if (!profile || profile.visibility !== ProfileVisibility.PUBLIC) {
+      this.logger.warn(
+        `session refused: profile not servable (username=${profileUsername}, reason=${profile ? profile.visibility : 'not found'})`,
       );
+      throw new NotFoundException('Profile not found.');
     }
 
     await this.assertWithinMinuteBudget(profile.id);
