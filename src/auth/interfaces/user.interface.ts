@@ -18,6 +18,12 @@ export interface IUser {
   role: UserRole;
   /** Bcrypt hash of the current refresh token; null after logout. */
   refreshTokenHash: string | null;
+  /**
+   * SHA-256 (hex) of the latest password-reset token; null when none is pending.
+   * Stays in the repository: `toRecord()` never copies it onto IUserRecord.
+   */
+  passwordResetTokenHash: string | null;
+  passwordResetExpiresAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }

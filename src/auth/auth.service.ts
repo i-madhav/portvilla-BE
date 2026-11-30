@@ -11,7 +11,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
-import { randomInt } from 'crypto';
+import { createHash, randomBytes, randomInt } from 'crypto';
 
 import { MailService } from '../mail/mail.service';
 import { RegisterDto } from './dto/register.dto';
@@ -28,6 +28,18 @@ import type { IOtpRepository } from './domain/otp-repository.interface';
 
 const BCRYPT_ROUNDS = 12;
 
+/** A reset link works once and for this long. */
+export const PASSWORD_RESET_TTL_MINUTES = 30;
+/** Where reset links point when APP_BASE_URL is unset: the production frontend. */
+export const DEFAULT_APP_BASE_URL = 'https://portvilla.vercel.app';
+export const PASSWORD_RESET_INVALID =
+  'This reset link is invalid or has expired.';
+
+/** SHA-256 hex of a reset token. A random 256-bit token needs no slow hash. */
+export function hashResetToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -37,6 +49,8 @@ export class AuthService {
   /** Expiry in seconds — passed directly to jsonwebtoken as a number. */
   private readonly jwtAccessExpirySeconds: number;
   private readonly jwtRefreshExpirySeconds: number;
+  /** Frontend origin that reset links point at, without a trailing slash. */
+  private readonly appBaseUrl: string;
 
   constructor(
     @Inject(USER_REPOSITORY) private readonly userRepository: IUserRepository,
@@ -57,6 +71,9 @@ export class AuthService {
     this.jwtRefreshExpirySeconds = Number(
       configService.getOrThrow('JWT_REFRESH_EXPIRY_SECONDS'),
     );
+    this.appBaseUrl = (
+      configService.get<string>('APP_BASE_URL') ?? DEFAULT_APP_BASE_URL
+    ).replace(/\/+$/, '');
   }
 
   // ─── Registration ─────────────────────────────────────────────────────────
@@ -240,6 +257,65 @@ export class AuthService {
     this.logger.debug(`logout: revoking refresh token (userId=${userId})`);
     await this.userRepository.setRefreshTokenHash(userId, null);
     this.logger.log(`logout: session revoked (userId=${userId})`);
+  }
+
+  // ─── Password reset ───────────────────────────────────────────────────────
+
+  /**
+   * Emails a single-use reset link if the email belongs to an account.
+   *
+   * Returns the same way for an unknown email, and does not wait for the SMTP
+   * send, so neither the response nor its timing says whether the email is
+   * registered. A send failure is logged (recipient only, never the token).
+   */
+  async forgotPassword(email: string): Promise<void> {
+    const user = await this.userRepository.findByEmail(email);
+    if (!user) {
+      this.logger.log(`forgotPassword: no account, nothing sent (${email})`);
+      return;
+    }
+
+    const token = randomBytes(32).toString('base64url');
+    const expiresAt = new Date(
+      Date.now() + PASSWORD_RESET_TTL_MINUTES * 60 * 1000,
+    );
+    await this.userRepository.setPasswordResetToken(
+      user.id,
+      hashResetToken(token),
+      expiresAt,
+    );
+
+    const resetUrl = `${this.appBaseUrl}/reset-password?token=${token}`;
+    void this.mailService
+      .sendPasswordReset(user.email, resetUrl, PASSWORD_RESET_TTL_MINUTES)
+      .then(() =>
+        this.logger.log(`forgotPassword: reset link sent (userId=${user.id})`),
+      )
+      .catch(() =>
+        this.logger.error(
+          `forgotPassword: reset email failed (userId=${user.id})`,
+        ),
+      );
+  }
+
+  /**
+   * Sets a new password from a reset link. The token is single use; the reset
+   * signs the user out everywhere and marks the email verified.
+   */
+  async resetPassword(token: string, password: string): Promise<void> {
+    const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+    const userId = await this.userRepository.consumePasswordResetToken(
+      hashResetToken(token),
+      passwordHash,
+      new Date(),
+    );
+    if (!userId) {
+      this.logger.warn('resetPassword: token invalid, used or expired');
+      throw new UnprocessableEntityException(PASSWORD_RESET_INVALID);
+    }
+    this.logger.log(
+      `resetPassword: password changed, sessions revoked (userId=${userId})`,
+    );
   }
 
   // ─── Private helpers ──────────────────────────────────────────────────────
