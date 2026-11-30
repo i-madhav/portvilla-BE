@@ -7,6 +7,7 @@ import { ConfigService } from '@nestjs/config';
 import * as nodemailer from 'nodemailer';
 import { Transporter } from 'nodemailer';
 import { buildOtpEmailHtml } from './templates/otp-email.template';
+import { buildPasswordResetEmailHtml } from './templates/password-reset-email.template';
 
 @Injectable()
 export class MailService {
@@ -49,6 +50,30 @@ export class MailService {
       this.logger.error(`Failed to send OTP email to ${to}`, error);
       throw new InternalServerErrorException(
         'Failed to send verification email. Please try again.',
+      );
+    }
+  }
+
+  /**
+   * Sends a password-reset link. The URL carries the plain token, so it is
+   * never logged; a failure logs the recipient only.
+   */
+  async sendPasswordReset(
+    to: string,
+    resetUrl: string,
+    expiryMinutes: number,
+  ): Promise<void> {
+    try {
+      await this.transporter.sendMail({
+        from: this.from,
+        to,
+        subject: 'Reset your Portvilla password',
+        html: buildPasswordResetEmailHtml(resetUrl, expiryMinutes),
+      });
+    } catch (error) {
+      this.logger.error(`Failed to send password-reset email to ${to}`, error);
+      throw new InternalServerErrorException(
+        'Failed to send password-reset email. Please try again.',
       );
     }
   }

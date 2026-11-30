@@ -1,11 +1,10 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { IsEmail } from 'class-validator';
+
 import {
-  IsEmail,
-  IsString,
-  MinLength,
-  MaxLength,
-  Matches,
-} from 'class-validator';
+  ACCOUNT_PASSWORD_DESCRIPTION,
+  IsAccountPassword,
+} from './account-password.decorator';
 
 export class RegisterDto {
   @ApiProperty({
@@ -17,17 +16,10 @@ export class RegisterDto {
 
   @ApiProperty({
     example: 'P@ssw0rd!',
-    description:
-      'Password must be 8–64 characters and contain at least one uppercase letter, one lowercase letter, one digit, and one special character.',
+    description: ACCOUNT_PASSWORD_DESCRIPTION,
     minLength: 8,
     maxLength: 64,
   })
-  @IsString()
-  @MinLength(8, { message: 'Password must be at least 8 characters.' })
-  @MaxLength(64, { message: 'Password must be at most 64 characters.' })
-  @Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).+$/, {
-    message:
-      'Password must contain at least one uppercase letter, one lowercase letter, one digit, and one special character.',
-  })
+  @IsAccountPassword()
   password: string;
 }

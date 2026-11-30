@@ -12,6 +12,8 @@ import { VerifyOtpDto } from '../dto/verify-otp.dto';
 import { SendOtpDto } from '../dto/send-otp.dto';
 import { LoginWithOtpDto } from '../dto/login-otp.dto';
 import { RefreshTokenDto } from '../dto/refresh-token.dto';
+import { ForgotPasswordDto } from '../dto/forgot-password.dto';
+import { ResetPasswordDto } from '../dto/reset-password.dto';
 import { MessageResponseDto, TokenResponseDto } from '../dto/auth-response.dto';
 
 // ─── Shared response descriptions ────────────────────────────────────────────
@@ -249,4 +251,56 @@ export const LogoutEndpoint = (): MethodDecorator =>
       type: MessageResponseDto,
     }),
     UNAUTHORIZED,
+  );
+
+/**
+ * POST /auth/password/forgot
+ * Emails a single-use password-reset link when the email has an account.
+ */
+export const ForgotPasswordEndpoint = (): MethodDecorator =>
+  applyDecorators(
+    ApiOperation({
+      summary: 'Request a password-reset link',
+      description:
+        'Emails a link to `/reset-password?token=…` on the frontend, valid for 30 minutes ' +
+        'and usable once; a newer request replaces an older link. The response is the same, ' +
+        'in body and in timing, whether or not the email is registered. Limited to 5 requests ' +
+        'per 15 minutes per IP.',
+    }),
+    ApiBody({ type: ForgotPasswordDto }),
+    ApiResponse({
+      status: HttpStatus.OK,
+      description: 'Always returned for a valid email address.',
+      type: MessageResponseDto,
+    }),
+    VALIDATION_ERROR,
+    TOO_MANY_REQUESTS,
+  );
+
+/**
+ * POST /auth/password/reset
+ * Sets a new password from the token in a reset link.
+ */
+export const ResetPasswordEndpoint = (): MethodDecorator =>
+  applyDecorators(
+    ApiOperation({
+      summary: 'Set a new password from a reset link',
+      description:
+        'Uses the `token` from the emailed link. On success the password changes, the link ' +
+        'stops working, every existing session is signed out (the refresh token is revoked), ' +
+        'and the email counts as verified. Limited to 10 requests per minute per IP.',
+    }),
+    ApiBody({ type: ResetPasswordDto }),
+    ApiResponse({
+      status: HttpStatus.OK,
+      description: 'Password updated.',
+      type: MessageResponseDto,
+    }),
+    VALIDATION_ERROR,
+    ApiResponse({
+      status: HttpStatus.UNPROCESSABLE_ENTITY,
+      description:
+        'The token is wrong, already used, or expired (one message for all three).',
+    }),
+    TOO_MANY_REQUESTS,
   );
