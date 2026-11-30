@@ -10,7 +10,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { SkipThrottle } from '@nestjs/throttler';
+import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import type { RawBodyRequest } from '@nestjs/common';
 import type { Request } from 'express';
 
@@ -29,13 +29,21 @@ import {
   SessionActivityEndpoint,
 } from './swagger/session.swagger';
 
+export const SESSION_CREATE_LIMIT = 5;
+export const SESSION_CREATE_TTL_MS = 60_000;
+
 @ApiTags('Session')
 @Controller('session')
 export class SessionController {
   constructor(private readonly sessionService: SessionService) {}
 
+  // Every call mints a LiveKit room and dispatches a paid agent, so it is
+  // limited far below the global 100/min: 5 per minute per IP.
   @Post()
   @HttpCode(HttpStatus.CREATED)
+  @Throttle({
+    default: { limit: SESSION_CREATE_LIMIT, ttl: SESSION_CREATE_TTL_MS },
+  })
   @CreateSessionEndpoint()
   createSession(@Body() dto: CreateSessionDto): Promise<SessionResponseDto> {
     return this.sessionService.createSession(dto);

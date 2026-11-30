@@ -158,7 +158,8 @@ app does not boot. There is no `timeout` CLI on this macOS box.
 `pnpm test` runs Jest. Coverage is thin and deliberately shaped: the suites that exist
 cover the pure and the security-sensitive — the slide projector
 (`profile/domain/slide.projector.spec.ts`), the agent context allowlist and visibility rule
-(`agent/agent.service.spec.ts`), the service-token guard
+(`agent/agent.service.spec.ts`), the same rule on session creation
+(`session/session.service.spec.ts`), the service-token guard
 (`agent/guards/service-token.guard.spec.ts`), the owner-only `brief`
 (`profile/dto/profile-response.privacy.spec.ts`), the platform key selection
 (`llm/platform-llm.config.spec.ts`), the Anthropic request shape — cache breakpoint,
