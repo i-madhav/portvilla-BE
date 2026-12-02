@@ -30,4 +30,5 @@ jobs:
             --memory 512Mi \
             --cpu 1 \
             --set-secrets=/etc/secrets/portvilla-be/.env=${{ secrets.GCP_SECRETS }}:latest \
+            --startup-probe=httpGet.path=/api/v1/health,httpGet.port=8080,timeoutSeconds=3,periodSeconds=5,failureThreshold=24 \
             --project=${{ secrets.GCP_PROJECT_ID }}
