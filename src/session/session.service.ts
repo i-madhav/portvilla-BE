@@ -307,7 +307,10 @@ export class SessionService {
 
     const roomName = `portvilla-${shortId()}`;
     const participantIdentity = `visitor-${shortId()}`;
-    const agentName = AgentName.PORTFOLIO;
+    // One cloud agent serves both kinds of call and routes on `profile_username`
+    // (docs/decisions/2026-12-10-fix-production-portfolio-slides.md). PORTFOLIO stays
+    // in the enum for stored rows and for when the second agent exists.
+    const agentName = AgentName.WELCOME;
     const dispatchMetadata = JSON.stringify({
       profile_id: profile.id,
       profile_username: profile.username,
