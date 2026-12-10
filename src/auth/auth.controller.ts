@@ -7,6 +7,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
@@ -17,6 +18,8 @@ import { VerifyOtpDto } from './dto/verify-otp.dto';
 import { SendOtpDto } from './dto/send-otp.dto';
 import { LoginWithOtpDto } from './dto/login-otp.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
+import { ForgotPasswordDto } from './dto/forgot-password.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
 import { MessageResponseDto, TokenResponseDto } from './dto/auth-response.dto';
 
 import { CurrentUser } from './decorators/current-user.decorator';
@@ -31,6 +34,8 @@ import {
   LoginWithOtpEndpoint,
   RefreshTokensEndpoint,
   LogoutEndpoint,
+  ForgotPasswordEndpoint,
+  ResetPasswordEndpoint,
 } from './swagger/auth.swagger';
 
 @ApiTags('Auth')
@@ -93,6 +98,36 @@ export class AuthController {
   @LoginWithOtpEndpoint()
   async loginWithOtp(@Body() dto: LoginWithOtpDto): Promise<TokenResponseDto> {
     return this.authService.loginWithOtp(dto);
+  }
+
+  // ─── Password Reset ────────────────────────────────────────────────────────
+
+  // Each call can send an email, so it is limited per IP.
+  @Post('password/forgot')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 5, ttl: 15 * 60_000 } })
+  @ForgotPasswordEndpoint()
+  async forgotPassword(
+    @Body() dto: ForgotPasswordDto,
+  ): Promise<MessageResponseDto> {
+    await this.authService.forgotPassword(dto.email);
+    return {
+      message:
+        'If an account exists for that email, a reset link is on its way.',
+    };
+  }
+
+  @Post('password/reset')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ResetPasswordEndpoint()
+  async resetPassword(
+    @Body() dto: ResetPasswordDto,
+  ): Promise<MessageResponseDto> {
+    await this.authService.resetPassword(dto.token, dto.password);
+    return {
+      message: 'Password updated. Sign in with the new password.',
+    };
   }
 
   // ─── Token Management ──────────────────────────────────────────────────────

@@ -18,6 +18,14 @@ class User implements IUser {
   @Prop({ type: String, default: null })
   refreshTokenHash: string | null;
 
+  // Looked up by hash when a reset link is used; sparse because almost every
+  // user has none pending.
+  @Prop({ type: String, default: null, index: { sparse: true } })
+  passwordResetTokenHash: string | null;
+
+  @Prop({ type: Date, default: null })
+  passwordResetExpiresAt: Date | null;
+
   // Provided by { timestamps: true } — declared here for type completeness.
   createdAt: Date;
   updatedAt: Date;

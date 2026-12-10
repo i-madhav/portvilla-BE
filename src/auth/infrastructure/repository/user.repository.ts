@@ -53,6 +53,44 @@ export class UserRepository implements IUserRepository {
       .exec();
   }
 
+  async setPasswordResetToken(
+    id: string,
+    tokenHash: string,
+    expiresAt: Date,
+  ): Promise<void> {
+    await this.userModel
+      .findByIdAndUpdate(id, {
+        passwordResetTokenHash: tokenHash,
+        passwordResetExpiresAt: expiresAt,
+      })
+      .exec();
+  }
+
+  async consumePasswordResetToken(
+    tokenHash: string,
+    passwordHash: string,
+    now: Date,
+  ): Promise<string | null> {
+    // One findOneAndUpdate, so two submissions of the same link cannot both win.
+    const doc = await this.userModel
+      .findOneAndUpdate(
+        {
+          passwordResetTokenHash: tokenHash,
+          passwordResetExpiresAt: { $gt: now },
+        },
+        {
+          passwordHash,
+          passwordResetTokenHash: null,
+          passwordResetExpiresAt: null,
+          refreshTokenHash: null,
+          isEmailVerified: true,
+        },
+      )
+      .select('_id')
+      .exec();
+    return doc ? doc._id.toString() : null;
+  }
+
   // ─── Private ──────────────────────────────────────────────────────────────
 
   /** Converts a UserDocument into a plain IUserRecord, stripping Mongoose internals. */

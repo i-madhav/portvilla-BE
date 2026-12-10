@@ -26,4 +26,23 @@ export interface IUserRepository {
   existsByEmail(email: string): Promise<boolean>;
   markEmailVerified(id: string): Promise<void>;
   setRefreshTokenHash(id: string, hash: string | null): Promise<void>;
+
+  // ── Password reset ──
+  /** Stores the hash of a new reset token, replacing any pending one. */
+  setPasswordResetToken(
+    id: string,
+    tokenHash: string,
+    expiresAt: Date,
+  ): Promise<void>;
+  /**
+   * Atomically uses a reset token: if a user holds `tokenHash` and it has not
+   * expired at `now`, sets the new password hash, clears the token (single
+   * use), revokes the refresh token and marks the email verified, all in one
+   * write. Returns that user's id, or null when the token matched nothing.
+   */
+  consumePasswordResetToken(
+    tokenHash: string,
+    passwordHash: string,
+    now: Date,
+  ): Promise<string | null>;
 }
