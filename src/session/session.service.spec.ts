@@ -98,7 +98,7 @@ describe('SessionService.createSession — visibility gate', () => {
       profileUsername: 'open',
     });
 
-    expect(res.agentName).toBe(AgentName.PORTFOLIO);
+    expect(res.agentName).toBe(AgentName.WELCOME);
     expect(res.participantToken).toEqual(expect.any(String));
     expect(sessions.created).toHaveLength(1);
     expect(sessions.created[0].profileId).toBe('id-open');
