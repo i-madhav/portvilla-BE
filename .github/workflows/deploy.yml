@@ -1,9 +1,10 @@
 name: Deploy to Cloud Run 
 
+# Manual only since 2026-12-13: auto-deploy on push to main is paused while
+# deployment is reworked (owner's call). Run it from the Actions tab, or
+# `gh workflow run deploy.yml --ref main`. Restore the push trigger to resume.
 on:
-  push:
-    branches:
-      - main
+  workflow_dispatch:
 
 jobs:
   deploy:
