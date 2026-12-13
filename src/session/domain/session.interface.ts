@@ -16,6 +16,8 @@ export enum SessionStatus {
 // Must exactly match the `agent_name` values registered in the Python worker —
 // `@server.rtc_session(agent_name=...)` in `agent/main.py` and `agent/portfolio.py`.
 // A mismatch is silent: LiveKit accepts the dispatch and simply never routes it.
+// Since 2026-12-10 portfolio sessions also dispatch to WELCOME: only that agent is
+// deployed, and it routes on dispatch metadata.
 export enum AgentName {
   WELCOME = 'portvilla-intro',
   PORTFOLIO = 'portvilla-portfolio',
