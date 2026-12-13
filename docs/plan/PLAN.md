@@ -312,9 +312,12 @@ it out. Only `GET /profiles/me` returns it, for the editor. Design:
 [`docs/plan/plan.md` §15](../../../docs/plan/plan.md).
 
 ### `sessions`
-`type`, `status`, `roomName`, `participantIdentity`, `participantToken`, `agentName`,
+`type`, `status`, `roomName`, `participantIdentity`, `agentName`,
 `agentDispatchMetadata` (a **string** — kept unparsed so the agent receives it verbatim
-via `ctx.job.metadata`), optional `profileId`, `endedAt`.
+via `ctx.job.metadata`), optional `profileId`, `endedAt`. The LiveKit participant token
+(10-minute TTL) is returned once and **never stored**
+([2026-12-08](../decisions/2026-12-08-stop-storing-participant-tokens.md)); rows from
+before that keep an expired one until the one-off `$unset` in that doc runs.
 Indexes: `status`, `profileId`, `roomName`, and `{ profileId, status, createdAt: -1 }`
 for the activity queries.
 

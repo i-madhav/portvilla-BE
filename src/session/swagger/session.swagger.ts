@@ -48,9 +48,15 @@ export const CreateSessionEndpoint = (): MethodDecorator =>
     ApiResponse({
       status: HttpStatus.TOO_MANY_REQUESTS,
       description:
-        'Either the per-IP rate limit on this route (5 per minute), or — when the body carries ' +
-        '`code: "MINUTE_BUDGET_EXHAUSTED"` and `resetsAt` — this profile has used its ' +
-        '`MONTHLY_MINUTES_PER_PROFILE` of ENDED conversation for the current UTC month.',
+        'The per-IP rate limit on this route (5 per minute, no `code`), or a spend limit, told ' +
+        'apart by `code`:\n\n' +
+        '- `MINUTE_BUDGET_EXHAUSTED` (+ `resetsAt`): this profile has used its ' +
+        '`MONTHLY_MINUTES_PER_PROFILE` of ended conversation for the current UTC month.\n' +
+        '- `AGENT_BUSY` (+ `retryAfterSec`): the profile is under budget, but its open ' +
+        'conversations, each reserving `SESSION_MAX_MINUTES`, would take it over. Clears as ' +
+        'they end.\n' +
+        '- `DAILY_CAPACITY_REACHED` (+ `resetsAt`): the platform has spent ' +
+        '`PLATFORM_DAILY_MINUTES` today (UTC). Applies to guest sessions too.',
     }),
     ApiResponse({
       status: HttpStatus.INTERNAL_SERVER_ERROR,

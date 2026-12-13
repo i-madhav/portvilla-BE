@@ -31,7 +31,6 @@ export class SessionRepository implements ISessionRepository {
       status: data.status,
       roomName: data.roomName,
       participantIdentity: data.participantIdentity,
-      participantToken: data.participantToken,
       agentName: data.agentName,
       agentDispatchMetadata: data.agentDispatchMetadata,
       ...(data.profileId !== undefined && {
@@ -140,6 +139,36 @@ export class SessionRepository implements ISessionRepository {
       endedAt: { $ne: null },
     };
     if (since) match.createdAt = { $gte: since };
+    return this.durationStats(match);
+  }
+
+  // ─── Platform spend ─────────────────────────────────────────────────────────
+
+  durationStatsSince(since: Date): Promise<DurationStats> {
+    return this.durationStats({
+      status: SessionStatus.ENDED,
+      endedAt: { $ne: null },
+      createdAt: { $gte: since },
+    });
+  }
+
+  async activeStartTimesSince(since: Date): Promise<Date[]> {
+    const docs = await this.sessionModel
+      .find(
+        { status: SessionStatus.ACTIVE, createdAt: { $gte: since } },
+        { createdAt: 1 },
+      )
+      .lean<{ createdAt: Date }[]>()
+      .exec();
+    return docs.map((d) => d.createdAt);
+  }
+
+  // ─── Private ──────────────────────────────────────────────────────────────
+
+  /** Count and total duration of the ENDED sessions `match` selects. */
+  private async durationStats(
+    match: Record<string, unknown>,
+  ): Promise<DurationStats> {
     const rows = await this.sessionModel
       .aggregate<{ endedCount: number; totalDurationSec: number }>([
         { $match: match },
@@ -165,8 +194,6 @@ export class SessionRepository implements ISessionRepository {
       : { endedCount: 0, totalDurationSec: 0 };
   }
 
-  // ─── Private ──────────────────────────────────────────────────────────────
-
   private toRecord(doc: SessionDocument): ISessionRecord {
     return {
       id: (doc._id as Types.ObjectId).toString(),
@@ -174,7 +201,6 @@ export class SessionRepository implements ISessionRepository {
       status: doc.status,
       roomName: doc.roomName,
       participantIdentity: doc.participantIdentity,
-      participantToken: doc.participantToken,
       agentName: doc.agentName,
       agentDispatchMetadata: doc.agentDispatchMetadata,
       profileId: doc.profileId?.toString(),

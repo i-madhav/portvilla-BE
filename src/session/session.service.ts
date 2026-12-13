@@ -35,10 +35,22 @@ import type {
 import { SessionMapper } from './mappers/session.mapper';
 import {
   MONTHLY_MINUTES_ENV,
+  PLATFORM_DAILY_MINUTES_ENV,
+  SESSION_MAX_MINUTES_ENV,
+  SESSION_TOKEN_TTL_MINUTES,
+  agentBusyBody,
+  budgetVerdict,
+  dailyCapacityReachedBody,
+  dayStartUtc,
   isBudgetExhausted,
   minuteBudgetExhaustedBody,
+  minutesUsed,
   monthStartUtc,
+  openWindowStart,
   parseMonthlyMinuteBudget,
+  parsePlatformDailyMinutes,
+  parseSessionMaxMinutes,
+  spentTodaySec,
   type MinuteBudget,
 } from './domain/minute-budget';
 
@@ -46,8 +58,12 @@ import { ProfileVisibility } from '../profile/domain/profile.interface';
 import { PROFILE_REPOSITORY } from '../profile/domain/profile-repository.interface';
 import type { IProfileRepository } from '../profile/domain/profile-repository.interface';
 
-// LiveKit participant tokens are valid for 2 hours — long enough for any realistic conversation.
-const PARTICIPANT_TOKEN_TTL = '2h';
+// A token only has to be valid when the visitor connects: LiveKit refreshes the
+// tokens of connected participants itself. A short life bounds stockpiled mints.
+const PARTICIPANT_TOKEN_TTL = `${SESSION_TOKEN_TTL_MINUTES}m`;
+
+// A session that may still cost money: minted but not joined yet, or running.
+const OPEN_STATUSES = [SessionStatus.PENDING, SessionStatus.ACTIVE];
 
 // A conversation is a session that at least reached ACTIVE. PENDING rows are
 // merely minted tokens (a click on "talk") and must never be counted.
@@ -67,8 +83,12 @@ export class SessionService {
   private readonly livekitApiKey: string;
   private readonly livekitApiSecret: string;
   private readonly webhookReceiver: WebhookReceiver;
-  /** Minutes of ENDED conversation a profile may consume per UTC month; null = unlimited. */
+  /** Minutes of conversation a profile may consume per UTC month; null = unlimited. */
   private readonly monthlyMinuteBudget: MinuteBudget;
+  /** Minutes of conversation the whole platform may consume per UTC day; null = unlimited. */
+  private readonly platformDailyMinutes: MinuteBudget;
+  /** The worker's hard cap: what one open session can cost at most. */
+  private readonly sessionMaxMinutes: number;
 
   constructor(
     @Inject(SESSION_REPOSITORY)
@@ -87,6 +107,12 @@ export class SessionService {
     );
     this.monthlyMinuteBudget = parseMonthlyMinuteBudget(
       configService.get<string>(MONTHLY_MINUTES_ENV),
+    );
+    this.platformDailyMinutes = parsePlatformDailyMinutes(
+      configService.get<string>(PLATFORM_DAILY_MINUTES_ENV),
+    );
+    this.sessionMaxMinutes = parseSessionMaxMinutes(
+      configService.get<string>(SESSION_MAX_MINUTES_ENV),
     );
   }
 
@@ -251,10 +277,12 @@ export class SessionService {
     return out;
   }
 
-  createSession(dto: CreateSessionDto): Promise<SessionResponseDto> {
-    return dto.type === SessionType.GUEST
-      ? this.createGuestSession()
-      : this.createUserSession(dto.profileUsername!);
+  async createSession(dto: CreateSessionDto): Promise<SessionResponseDto> {
+    if (dto.type === SessionType.GUEST) {
+      await this.assertPlatformCapacity();
+      return this.createGuestSession();
+    }
+    return this.createUserSession(dto.profileUsername!);
   }
 
   // ─── Private ──────────────────────────────────────────────────────────────
@@ -279,12 +307,15 @@ export class SessionService {
       status: SessionStatus.PENDING,
       roomName: sessionData.roomName,
       participantIdentity: sessionData.participantIdentity,
-      participantToken,
       agentName: sessionData.agentName,
       agentDispatchMetadata: sessionData.dispatchMetadata,
     });
 
-    return SessionMapper.toResponseDto(session, this.livekitUrl);
+    return SessionMapper.toResponseDto(
+      session,
+      this.livekitUrl,
+      participantToken,
+    );
   }
 
   private async createUserSession(
@@ -303,6 +334,7 @@ export class SessionService {
       throw new NotFoundException('Profile not found.');
     }
 
+    await this.assertPlatformCapacity();
     await this.assertWithinMinuteBudget(profile.id);
 
     const roomName = `portvilla-${shortId()}`;
@@ -325,38 +357,89 @@ export class SessionService {
       status: SessionStatus.PENDING,
       roomName,
       participantIdentity,
-      participantToken,
       agentName,
       agentDispatchMetadata: dispatchMetadata,
       profileId: profile.id,
     });
 
-    return SessionMapper.toResponseDto(session, this.livekitUrl);
+    return SessionMapper.toResponseDto(
+      session,
+      this.livekitUrl,
+      participantToken,
+    );
   }
 
   /**
-   * The monthly minute budget (docs/decisions/2026-09-13-session-cost-guards.md).
+   * The monthly minute budget, with open sessions reserved
+   * (docs/decisions/2026-12-07-session-spend-reservation-and-daily-ceiling.md).
    *
-   * Counts only ENDED sessions created this UTC month, so an in-flight session
-   * is not seen until it ends — a lag the worker's 10-minute hard cap bounds.
-   * Refuses with 429 and a body carrying a stable `code`, because the global
-   * throttler also answers 429 and the frontend must tell the two apart.
+   * Ended minutes this month, plus the full cap for every session still open, so
+   * sessions running at once are seen before they end. Refuses with 429 and a
+   * body carrying a stable `code`, because the throttler also answers 429 and the
+   * frontend must tell them apart: `MINUTE_BUDGET_EXHAUSTED` lasts the month,
+   * `AGENT_BUSY` clears as the open sessions end.
    */
   private async assertWithinMinuteBudget(profileId: string): Promise<void> {
     if (this.monthlyMinuteBudget === null) return;
     const now = new Date();
-    const { totalDurationSec } =
-      await this.sessionRepository.durationStatsByProfile(
+    const [{ totalDurationSec }, openSessions] = await Promise.all([
+      this.sessionRepository.durationStatsByProfile(
         profileId,
         monthStartUtc(now),
-      );
-    if (!isBudgetExhausted(totalDurationSec, this.monthlyMinuteBudget)) return;
+      ),
+      this.sessionRepository.countByProfile(
+        profileId,
+        OPEN_STATUSES,
+        openWindowStart(now, this.sessionMaxMinutes),
+      ),
+    ]);
+    const verdict = budgetVerdict(
+      totalDurationSec,
+      openSessions,
+      this.monthlyMinuteBudget,
+      this.sessionMaxMinutes,
+    );
+    if (verdict === 'ok') return;
 
     this.logger.warn(
-      `session refused: minute budget exhausted (profile=${profileId}, usedSec=${totalDurationSec}, budgetMin=${this.monthlyMinuteBudget})`,
+      `session refused: minute budget ${verdict} (profile=${profileId}, usedSec=${totalDurationSec}, open=${openSessions}, budgetMin=${this.monthlyMinuteBudget})`,
     );
     throw new HttpException(
-      minuteBudgetExhaustedBody(now),
+      verdict === 'exhausted'
+        ? minuteBudgetExhaustedBody(now)
+        : agentBusyBody(this.sessionMaxMinutes),
+      HttpStatus.TOO_MANY_REQUESTS,
+    );
+  }
+
+  /**
+   * The platform's daily ceiling: the kill switch on total spend, applied to
+   * every mint, guest and portfolio alike. Counts time actually spent today, not
+   * reservations, so ordinary landing-page traffic cannot trip it. Tripping it is
+   * logged as an error so error tracking raises it.
+   */
+  private async assertPlatformCapacity(): Promise<void> {
+    if (this.platformDailyMinutes === null) return;
+    const now = new Date();
+    const [{ totalDurationSec }, activeSince] = await Promise.all([
+      this.sessionRepository.durationStatsSince(dayStartUtc(now)),
+      this.sessionRepository.activeStartTimesSince(
+        openWindowStart(now, this.sessionMaxMinutes),
+      ),
+    ]);
+    const spentSec = spentTodaySec(
+      totalDurationSec,
+      activeSince,
+      now,
+      this.sessionMaxMinutes,
+    );
+    if (!isBudgetExhausted(spentSec, this.platformDailyMinutes)) return;
+
+    this.logger.error(
+      `session refused: platform daily ceiling reached (spentMin=${minutesUsed(spentSec)}, live=${activeSince.length}, ceilingMin=${this.platformDailyMinutes})`,
+    );
+    throw new HttpException(
+      dailyCapacityReachedBody(now),
       HttpStatus.TOO_MANY_REQUESTS,
     );
   }
