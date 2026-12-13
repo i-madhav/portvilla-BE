@@ -159,7 +159,8 @@ app does not boot. There is no `timeout` CLI on this macOS box.
 cover the pure and the security-sensitive — the slide projector
 (`profile/domain/slide.projector.spec.ts`), the agent context allowlist and visibility rule
 (`agent/agent.service.spec.ts`), the same rule on session creation
-(`session/session.service.spec.ts`), the service-token guard
+(`session/session.service.spec.ts`), the health check — up, not connected, failed and
+hung pings (`health/health.service.spec.ts`), the service-token guard
 (`agent/guards/service-token.guard.spec.ts`), the owner-only `brief`
 (`profile/dto/profile-response.privacy.spec.ts`), the platform key selection
 (`llm/platform-llm.config.spec.ts`), the Anthropic request shape — cache breakpoint,
@@ -194,9 +195,17 @@ building and exercising endpoints, not by a suite.
   profile validate with `@IsImageUrl()` (no TLD required), because local storage returns
   `http://localhost:…` URLs. Without `R2_ACCOUNT_ID` the asset module uses `.local-storage/`
   in development and answers 503 everywhere else.
-- **`.env.example` is stale** — missing the `LIVEKIT_*` group. LLM extraction is silently
+- **`.env.example`** has the `LIVEKIT_*` group since 2026-12-02. LLM extraction is silently
   disabled wherever the platform keys are unset (`platformLlmSettings()` returns `null`),
   which is the documented degrade path, not a bug.
+- **`GET /api/v1/health`** pings Mongo (2 s timeout) → 200 or 503. Cloud Run's **startup**
+  probe uses it (`deploy.yml`); there is deliberately no liveness probe on it, so a Mongo blip
+  does not restart every instance.
+- **Sentry** starts in `src/instrument.ts`, which must stay the first import in `main.ts` and
+  reads the env files itself (it runs before `ConfigModule`). No-op without `SENTRY_DSN`.
+  `dataCollection` is switched off field by field: SDK v11's defaults send headers, cookies,
+  bodies, LLM prompts and stack-frame variables. `SentryGlobalFilter` reports only non-HTTP
+  exceptions.
 - **A record from the repository is plain data, and `toRecord()` is what makes it so.**
   It calls `doc.toObject()` before picking fields. Handing out `doc.identity` directly
   leaves a live Mongoose subdocument on a field typed as plain: reading it works, but

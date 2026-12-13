@@ -27,9 +27,6 @@ class Session implements ISession {
   @Prop({ required: true, type: String })
   participantIdentity!: string;
 
-  @Prop({ required: true, type: String })
-  participantToken!: string;
-
   @Prop({ required: true, enum: AgentName, type: String })
   agentName!: AgentName;
 
@@ -58,3 +55,5 @@ SessionSchema.index({ profileId: 1 });
 SessionSchema.index({ roomName: 1 });
 // Activity queries scope by profile and filter/sort by lifecycle + recency.
 SessionSchema.index({ profileId: 1, status: 1, createdAt: -1 });
+// Platform spend: ENDED today and ACTIVE in the open window, across every profile.
+SessionSchema.index({ status: 1, createdAt: -1 });

@@ -56,7 +56,7 @@ Each session document stores:
 | `status` | `SessionStatus` enum | `pending` → `active` → `ended` |
 | `roomName` | string | Globally unique LiveKit room identifier |
 | `participantIdentity` | string | LiveKit participant identity embedded in the JWT |
-| `participantToken` | string | Full LiveKit JWT returned to the client |
+| `participantToken` | string | Full LiveKit JWT returned to the client. **No longer stored:** see [2026-12-08-stop-storing-participant-tokens](2026-12-08-stop-storing-participant-tokens.md) |
 | `agentName` | `AgentName` enum | Must match the `agent_name` registered in the Python worker |
 | `agentDispatchMetadata` | string | JSON string passed verbatim to the agent via `ctx.job.metadata` |
 | `profileId` | ObjectId (optional) | Set only for USER sessions; refs the `profiles` collection |

@@ -35,10 +35,45 @@ class FakeProfiles {
   }
 }
 
+interface FakeSpend {
+  /** Ended seconds this month for the profile. */
+  usedSec?: number;
+  /** PENDING/ACTIVE sessions of the profile in the open window. */
+  open?: number;
+  /** Ended seconds today across the platform. */
+  platformEndedSec?: number;
+  /** Start times of ACTIVE sessions across the platform. */
+  activeSince?: Date[];
+}
+
 class FakeSessions {
   readonly created: CreateSessionData[] = [];
   durationQueries = 0;
-  constructor(private readonly usedSec = 0) {}
+  private readonly usedSec: number;
+  private readonly open: number;
+  private readonly platformEndedSec: number;
+  private readonly activeSince: Date[];
+
+  constructor(spend: FakeSpend | number = {}) {
+    const s = typeof spend === 'number' ? { usedSec: spend } : spend;
+    this.usedSec = s.usedSec ?? 0;
+    this.open = s.open ?? 0;
+    this.platformEndedSec = s.platformEndedSec ?? 0;
+    this.activeSince = s.activeSince ?? [];
+  }
+
+  countByProfile(): Promise<number> {
+    return Promise.resolve(this.open);
+  }
+  durationStatsSince(): Promise<DurationStats> {
+    return Promise.resolve({
+      endedCount: 1,
+      totalDurationSec: this.platformEndedSec,
+    });
+  }
+  activeStartTimesSince(): Promise<Date[]> {
+    return Promise.resolve(this.activeSince);
+  }
 
   create(data: CreateSessionData): Promise<ISessionRecord> {
     this.created.push(data);
@@ -104,6 +139,22 @@ describe('SessionService.createSession — visibility gate', () => {
     expect(sessions.created[0].profileId).toBe('id-open');
   });
 
+  it.each([
+    ['portfolio', { type: SessionType.USER, profileUsername: 'open' }],
+    ['guest', { type: SessionType.GUEST }],
+  ] as const)(
+    'returns the %s token but never hands it to the repository',
+    async (_kind, dto) => {
+      const sessions = new FakeSessions();
+      const res = await makeService(sessions).createSession(dto);
+
+      expect(res.participantToken.split('.')).toHaveLength(3); // a JWT
+      expect(JSON.stringify(sessions.created)).not.toContain(
+        res.participantToken,
+      );
+    },
+  );
+
   it.each(['hidden', 'locked', 'nobody'])(
     'refuses "%s" with the same 404 as an unknown username, and writes nothing',
     async (username) => {
@@ -139,13 +190,75 @@ describe('SessionService.createSession — visibility gate', () => {
     expect(sessions.created).toHaveLength(0);
   });
 
-  it('leaves guest sessions ungated', async () => {
-    const sessions = new FakeSessions();
+  it('gives guest sessions no monthly budget', async () => {
+    const sessions = new FakeSessions({ usedSec: 10_000 * 60, open: 99 });
     const res = await makeService(sessions).createSession({
       type: SessionType.GUEST,
     });
 
     expect(res.agentName).toBe(AgentName.WELCOME);
+    expect(sessions.created).toHaveLength(1);
+    expect(sessions.durationQueries).toBe(0);
+  });
+});
+
+function bodyOf(err: HttpException): { code?: string } {
+  return err.getResponse() as { code?: string };
+}
+
+describe('SessionService.createSession — spend limits', () => {
+  const portfolio = { type: SessionType.USER, profileUsername: 'open' };
+
+  it('answers AGENT_BUSY when open sessions would pass the month', async () => {
+    const sessions = new FakeSessions({ usedSec: 0, open: 12 });
+    const err = await refusal(makeService(sessions).createSession(portfolio));
+
+    expect(err.getStatus()).toBe(429);
+    expect(bodyOf(err).code).toBe('AGENT_BUSY');
+    expect(sessions.created).toHaveLength(0);
+  });
+
+  it('answers MINUTE_BUDGET_EXHAUSTED when ended minutes alone are over', async () => {
+    const sessions = new FakeSessions({ usedSec: 120 * 60, open: 0 });
+    const err = await refusal(makeService(sessions).createSession(portfolio));
+
+    expect(bodyOf(err).code).toBe('MINUTE_BUDGET_EXHAUSTED');
+  });
+
+  it('reads the reservation size from SESSION_MAX_MINUTES', async () => {
+    // 12 open × 5 min = 60 < 120: fine with a shorter cap.
+    const sessions = new FakeSessions({ open: 12 });
+    await makeService(sessions, { SESSION_MAX_MINUTES: '5' }).createSession(
+      portfolio,
+    );
+
+    expect(sessions.created).toHaveLength(1);
+  });
+
+  it.each([
+    ['guest', { type: SessionType.GUEST }],
+    ['portfolio', portfolio],
+  ])(
+    'refuses a %s mint once the platform has spent its day',
+    async (_kind, dto) => {
+      const sessions = new FakeSessions({
+        platformEndedSec: 590 * 60,
+        activeSince: [new Date(Date.now() - 10 * 60 * 1000)],
+      });
+      const err = await refusal(makeService(sessions).createSession(dto));
+
+      expect(err.getStatus()).toBe(429);
+      expect(bodyOf(err).code).toBe('DAILY_CAPACITY_REACHED');
+      expect(sessions.created).toHaveLength(0);
+    },
+  );
+
+  it('turns the daily ceiling off with PLATFORM_DAILY_MINUTES=0', async () => {
+    const sessions = new FakeSessions({ platformEndedSec: 10_000 * 60 });
+    await makeService(sessions, { PLATFORM_DAILY_MINUTES: '0' }).createSession({
+      type: SessionType.GUEST,
+    });
+
     expect(sessions.created).toHaveLength(1);
   });
 });

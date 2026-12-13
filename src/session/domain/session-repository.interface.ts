@@ -16,7 +16,6 @@ export interface CreateSessionData {
   status: SessionStatus;
   roomName: string;
   participantIdentity: string;
-  participantToken: string;
   agentName: AgentName;
   agentDispatchMetadata: string;
   profileId?: string;
@@ -76,4 +75,10 @@ export interface ISessionRepository {
     profileId: string,
     since?: Date,
   ): Promise<DurationStats>;
+
+  // ── Platform spend (every session, guest and portfolio) ──
+  /** Completed-session durations across the whole platform, for sessions created at or after `since`. */
+  durationStatsSince(since: Date): Promise<DurationStats>;
+  /** `createdAt` of every ACTIVE session created at or after `since`. */
+  activeStartTimesSince(since: Date): Promise<Date[]>;
 }

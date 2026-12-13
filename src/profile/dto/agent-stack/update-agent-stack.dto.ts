@@ -66,7 +66,7 @@ export class AgentStackSttPatchDto {
 }
 
 export class AgentStackLlmPatchDto {
-  @ApiPropertyOptional({ example: 'openai/gpt-4o-mini' })
+  @ApiPropertyOptional({ example: 'google/gemma-4-31b-it' })
   @IsCatalogId('llm')
   @IsOptional()
   model?: string;

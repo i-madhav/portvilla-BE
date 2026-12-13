@@ -1,3 +1,5 @@
+// Must be the first import: Sentry wraps modules as they load.
+import './instrument';
 import { NestFactory } from '@nestjs/core';
 import { LogLevel, ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';

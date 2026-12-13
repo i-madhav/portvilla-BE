@@ -135,30 +135,21 @@ export interface CatalogLlmModel {
   description: string;
 }
 
+// GPT-4o mini and GPT-4.1 mini were here until LiveKit Inference deprecated them
+// (retiring 2027-01-14). A stored id that is no longer listed resolves and saves as the
+// default's (2026-12-08-replace-retiring-llms).
 export const LLM_MODELS: readonly CatalogLlmModel[] = [
   {
-    id: 'openai/gpt-4o-mini',
-    label: 'GPT-4o mini',
+    id: 'google/gemma-4-31b-it',
+    label: 'Gemma 4 31B',
     description:
-      'Fast and proven — every Portvilla agent has run on it so far.',
-  },
-  {
-    id: 'openai/gpt-4.1-mini',
-    label: 'GPT-4.1 mini',
-    description:
-      'Follows instructions a little more sharply, at a small cost in speed.',
+      'Fast and steady — the model LiveKit tunes and recommends for voice agents.',
   },
   {
     id: 'google/gemini-3.5-flash',
     label: 'Gemini 3.5 Flash',
     description:
       'Google’s fast model; strong when visitors speak several languages.',
-  },
-  {
-    id: 'google/gemma-4-31b-it',
-    label: 'Gemma 4 31B',
-    description:
-      'An open model hosted by LiveKit itself, for the lowest latency.',
   },
 ];
 
@@ -460,7 +451,7 @@ const preset = (
     pipeline: PipelineKind.STT_LLM_TTS,
     language: { ...ENGLISH_MULTI },
     stt: { model: 'deepgram/nova-3', keyterms: [] },
-    llm: { model: 'openai/gpt-4o-mini' },
+    llm: { model: 'google/gemma-4-31b-it' },
     tts: { voice: voiceDescriptor, speed: AgentSpeakingSpeed.NORMAL },
     turnTaking: { allowInterruptions: true, patience },
   },

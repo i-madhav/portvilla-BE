@@ -24,13 +24,14 @@ export enum AgentName {
 }
 
 // ─── Persisted document shape ─────────────────────────────────────────────────
+// The LiveKit participant token is not part of it: it is minted, returned once in the
+// response and never stored (docs/decisions/2026-12-08-stop-storing-participant-tokens.md).
 
 export interface ISession {
   type: SessionType;
   status: SessionStatus;
   roomName: string;
   participantIdentity: string;
-  participantToken: string;
   agentName: AgentName;
   agentDispatchMetadata: string;
   profileId?: Types.ObjectId;
@@ -44,8 +45,7 @@ export interface ISession {
 export type SessionDocument = ISession & Document<Types.ObjectId>;
 
 // ─── Service-layer record (safe to return from repository) ────────────────────
-// profileId is stringified; participantToken is intentionally included so the
-// controller can hand it back to the caller that created the session.
+// profileId is stringified.
 
 export interface ISessionRecord {
   id: string;
@@ -53,7 +53,6 @@ export interface ISessionRecord {
   status: SessionStatus;
   roomName: string;
   participantIdentity: string;
-  participantToken: string;
   agentName: AgentName;
   agentDispatchMetadata: string;
   profileId?: string;
