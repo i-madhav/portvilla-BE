@@ -40,6 +40,29 @@ const touchesEngine = (patch: AgentStackPatch): boolean =>
   ENGINE_GROUPS.some((g) => patch[g] !== undefined);
 
 /**
+ * The stored section with every model the catalog has since dropped replaced by
+ * the default's. `resolveAgentStack` applies the same rule at room join; doing it
+ * before a save too means an owner is never blocked by a model we retired
+ * (2026-12-08-replace-retiring-llms).
+ */
+export function withoutRetiredModels(
+  stack: AgentStackSection,
+): AgentStackSection {
+  return {
+    ...stack,
+    stt: findSttModel(stack.stt.model)
+      ? stack.stt
+      : { ...stack.stt, model: DEFAULT_AGENT_STACK.stt.model },
+    llm: findLlmModel(stack.llm.model)
+      ? stack.llm
+      : { ...stack.llm, model: DEFAULT_AGENT_STACK.llm.model },
+    tts: isKnownVoice(stack.tts.voice)
+      ? stack.tts
+      : { ...stack.tts, voice: DEFAULT_AGENT_STACK.tts.voice },
+  };
+}
+
+/**
  * Applies a partial update over the stored section, two levels deep. Arrays
  * (`keyterms`) are replaced, not appended — the client sends the list it wants.
  *
@@ -50,9 +73,10 @@ const touchesEngine = (patch: AgentStackPatch): boolean =>
  * - an engine-group patch clears the preset; a language-only patch keeps it.
  */
 export function mergeAgentStack(
-  current: AgentStackSection,
+  stored: AgentStackSection,
   patch: AgentStackPatch,
 ): AgentStackSection {
+  const current = withoutRetiredModels(stored);
   if (typeof patch.preset === 'string') {
     const chosen = findPreset(patch.preset);
     if (chosen) return applyPreset(current, chosen.id, chosen.stack);

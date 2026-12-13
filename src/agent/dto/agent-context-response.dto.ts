@@ -50,7 +50,7 @@ class AgentStackSttWireDto implements ResolvedStt {
 }
 
 class AgentStackLlmWireDto implements ResolvedLlm {
-  @ApiProperty({ example: 'openai/gpt-4o-mini' }) model!: string;
+  @ApiProperty({ example: 'google/gemma-4-31b-it' }) model!: string;
 }
 
 class AgentStackTtsWireDto implements ResolvedTts {

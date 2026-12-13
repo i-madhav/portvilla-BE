@@ -116,6 +116,52 @@ describe('mergeAgentStack — presets', () => {
   });
 });
 
+describe('mergeAgentStack — models the catalog has dropped', () => {
+  // A profile saved while GPT-4o mini was the default (2026-12-08-replace-retiring-llms).
+  const retired: AgentStackSection = {
+    ...DEFAULT_AGENT_STACK,
+    llm: { model: 'openai/gpt-4o-mini' },
+  };
+
+  it('replaces a retired stored model with the default on the next save', () => {
+    const merged = mergeAgentStack(retired, {
+      language: { ...DEFAULT_AGENT_STACK.language, primary: 'es' },
+    });
+    expect(merged.llm.model).toBe(DEFAULT_AGENT_STACK.llm.model);
+    expect(merged.preset).toBe(DEFAULT_AGENT_STACK.preset);
+    expect(validateAgentStack(merged)).toEqual([]);
+  });
+
+  it('heals a retired STT model and voice the same way', () => {
+    const merged = mergeAgentStack(
+      {
+        ...DEFAULT_AGENT_STACK,
+        stt: { model: 'old/stt', keyterms: ['Atlas'] },
+        tts: { ...DEFAULT_AGENT_STACK.tts, voice: 'old/tts:gone' },
+      },
+      {},
+    );
+    expect(merged.stt).toEqual({
+      model: DEFAULT_AGENT_STACK.stt.model,
+      keyterms: ['Atlas'],
+    });
+    expect(merged.tts.voice).toBe(DEFAULT_AGENT_STACK.tts.voice);
+  });
+
+  it('still rejects an unknown model the owner sends', () => {
+    const merged = mergeAgentStack(retired, {
+      llm: { model: 'openai/gpt-4o-mini' },
+    });
+    expect(validateAgentStack(merged)).toHaveLength(1);
+  });
+
+  it('runs every preset on a listed model', () => {
+    for (const p of PRESETS) {
+      expect(validateAgentStack({ preset: p.id, ...p.stack })).toEqual([]);
+    }
+  });
+});
+
 describe('validateAgentStack', () => {
   it('accepts the default stack for every catalog language', () => {
     for (const code of ['en', 'hi', 'ta', 'ja', 'ar']) {
@@ -232,14 +278,14 @@ describe('deriveKeyterms', () => {
 });
 
 describe('resolveAgentStack', () => {
-  it('resolves the default stack to what the worker ran on before this existed', () => {
+  it('resolves the default stack', () => {
     const resolved = resolveAgentStack(DEFAULT_AGENT_STACK, sources);
     expect(resolved.stt).toEqual({
       model: 'deepgram/nova-3',
       language: 'multi',
       keyterms: ['Jane Doe', 'Alex', 'Atlas'],
     });
-    expect(resolved.llm).toEqual({ model: 'openai/gpt-4o-mini' });
+    expect(resolved.llm).toEqual({ model: 'google/gemma-4-31b-it' });
     expect(resolved.tts).toEqual({
       model: 'cartesia/sonic-3',
       voice: '9626c31c-bec5-4cca-baa8-f8ba9e84c8bc',

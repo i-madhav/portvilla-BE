@@ -30,7 +30,7 @@ class AgentStackSttDto implements AgentStackStt {
 }
 
 class AgentStackLlmDto implements AgentStackLlm {
-  @ApiProperty({ example: 'openai/gpt-4o-mini' }) model!: string;
+  @ApiProperty({ example: 'google/gemma-4-31b-it' }) model!: string;
 }
 
 class AgentStackTtsDto implements AgentStackTts {
